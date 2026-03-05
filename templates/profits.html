@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PROFITS</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #0a1a0a; color: #00ff88; }
+        .header { background: #0d2b0d; padding: 15px 20px; border-bottom: 2px solid #00ff88; display: flex; justify-content: space-between; align-items: center; }
+        .header h1 { font-size: 1.4em; }
+        .big-number { font-size: 3em; font-weight: bold; text-align: center; padding: 30px; }
+        .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; padding: 15px; }
+        .stat-box { background: #0d2b0d; border: 1px solid #1a4a1a; border-radius: 8px; padding: 15px; text-align: center; }
+        .stat-label { font-size: 0.8em; color: #66aa66; margin-bottom: 5px; }
+        .stat-val { font-size: 1.5em; font-weight: bold; }
+</style>
+</head>
+<body>
+    <div class="header">
+        <h1>PROFITS</h1>
+        <span id="win-count">0 wins</span>
+    </div>
+    <div class="big-number" id="total-profit">$0.00</div>
+    <div class="stats">
+        <div class="stat-box">
+            <div class="stat-label">Portfolio Value</div>
+            <div class="stat-val" id="portfolio-val">$0</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">Net P&L</div>
+            <div class="stat-val" id="net-pnl">$0</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">Avg Profit/Trade</div>
+            <div class="stat-val" id="avg-profit">$0</div>
+        </div>
+    </div>
+    <div style="padding: 15px;">
+        <h3 style="margin-bottom: 10px;">Winning Trades</h3>
+        <div id="profit-chart" style="height: 120px; background: #0d2b0d; border-radius: 8px; border: 1px solid #1a4a1a; position: relative; overflow: hidden;"></div>
+    </div>
+    <div style="padding: 0 15px 15px;">
+        <h3 style="margin-bottom: 10px;">Trade History (Profits)</h3>
+        <table style="width: 100%; border-collapse: collapse; font-size: 0.85em;">
+            <thead><tr style="border-bottom: 1px solid #1a4a1a;">
+                <th style="text-align:left; padding:6px;">Time</th>
+                <th>Token</th><th>Amount</th><th>Price</th><th style="text-align:right;">USDC Gained</th>
+            </tr></thead>
+            <tbody id="profit-rows"></tbody>
+        </table>
+    </div>
+    <script>
+        async function update() {
+            const res = await fetch('/api/pnl');
+            const d = await res.json();
+            document.getElementById('total-profit').textContent = '+$' + d.total_profit.toFixed(2);
+            document.getElementById('win-count').textContent = d.wins + ' wins';
+            document.getElementById('net-pnl').textContent = (d.net_pnl >= 0 ? '+$' : '-$') + Math.abs(d.net_pnl).toFixed(2);
+            const last = d.snapshots[d.snapshots.length - 1];
+            if (last) document.getElementById('portfolio-val').textContent = '$' + last.total_usd.toFixed(2);
+            document.getElementById('avg-profit').textContent = d.wins > 0 ? '+$' + (d.total_profit / d.wins).toFixed(2) : '$0';
+            // Chart bars
+            const chart = document.getElementById('profit-chart');
+            const sells = d.trades.filter(t => t.type === 'SELL' && t.usdc > 0);
+            const maxUsd = Math.max(...sells.map(t => t.usdc), 1);
+            chart.innerHTML = sells.map((t, i) => {
+                const h = Math.max(5, (t.usdc / maxUsd) * 100);
+                const w = Math.max(8, 100 / Math.max(sells.length, 1));
+                return '<div style="display:inline-block;vertical-align:bottom;width:'+w+'%;height:'+h+'%;background:#00ff88;margin:0 1px;border-radius:3px 3px 0 0;" title="+$'+t.usdc+'"></div>';
+            }).join('');
+            // Table
+            const rows = sells.reverse().map(t => {
+                const tm = new Date(t.time * 1000).toLocaleTimeString();
+                return '<tr><td style="padding:4px;">'+tm+'</td><td style="text-align:center;">'+t.token+'</td><td style="text-align:center;">'+t.amount+'</td><td style="text-align:center;">$'+t.price+'</td><td style="text-align:right;color:#00ff88;font-weight:bold;">+$'+t.usdc.toFixed(2)+'</td></tr>';
+            }).join('');
+            document.getElementById('profit-rows').innerHTML = rows || '<tr><td colspan="5" style="text-align:center;padding:20px;color:#66aa66;">No profitable trades yet</td></tr>';
+        }
+        update(); setInterval(update, 5000);
+    </script>
+</body></html>

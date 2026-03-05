@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#0f0f1a">
+    <title>Trading Bot</title>
+    <link rel="manifest" href="/manifest.json">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+        :root {
+            --bg: #0f0f1a; --bg2: #161625; --bg3: #1e1e32;
+            --glass: rgba(255,255,255,0.03); --glass2: rgba(255,255,255,0.06);
+            --border: rgba(255,255,255,0.06); --border2: rgba(255,255,255,0.1);
+            --green: #00f593; --green-dim: rgba(0,245,147,0.12);
+            --red: #ff4d6a; --red-dim: rgba(255,77,106,0.12);
+            --blue: #4da6ff; --blue-dim: rgba(77,166,255,0.12);
+            --purple: #a855f7; --purple-dim: rgba(168,85,247,0.12);
+            --yellow: #fbbf24; --yellow-dim: rgba(251,191,36,0.12);
+            --text: #e2e8f0; --text2: #94a3b8; --text3: #64748b;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; }
+        /* Animated gradient orbs in background */
+        body::before, body::after {
+            content: ''; position: fixed; border-radius: 50%; filter: blur(120px); opacity: 0.15; z-index: 0; pointer-events: none;
+        }
+        body::before { width: 600px; height: 600px; background: var(--purple); top: -200px; right: -100px; animation: float 20s ease-in-out infinite; }
+        body::after { width: 500px; height: 500px; background: var(--blue); bottom: -200px; left: -100px; animation: float 25s ease-in-out infinite reverse; }
+        @keyframes float { 0%,100% { transform: translate(0,0); } 50% { transform: translate(40px, 30px); } }
+        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+        @keyframes slideIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Top bar */
+        .top-bar {
+            display: flex; align-items: center; padding: 14px 24px; gap: 12px;
+            background: rgba(15,15,26,0.8); backdrop-filter: blur(20px);
+            border-bottom: 1px solid var(--border); position: relative; z-index: 10;
+        }
+        .logo { display: flex; align-items: center; gap: 10px; }
+        .logo-icon { width: 32px; height: 32px; background: linear-gradient(135deg, var(--green), var(--blue)); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+        .logo-text { font-size: 1.1em; font-weight: 700; background: linear-gradient(135deg, var(--green), var(--blue)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .logo-ver { font-size: 0.65em; color: var(--text3); font-weight: 400; }
+        .badges { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+        .pill { padding: 5px 12px; border-radius: 20px; font-size: 0.75em; font-weight: 500; display: flex; align-items: center; gap: 5px; }
+        .pill .dot { width: 6px; height: 6px; border-radius: 50%; }
+        .pill.ok { background: var(--green-dim); color: var(--green); }
+        .pill.ok .dot { background: var(--green); animation: pulse 2s infinite; }
+        .pill.warn { background: var(--yellow-dim); color: var(--yellow); }
+        .pill.info { background: var(--blue-dim); color: var(--blue); }
+        .pill.err { background: var(--red-dim); color: var(--red); }
+        .top-actions { display: flex; gap: 6px; margin-left: 16px; }
+        .top-btn { padding: 7px 16px; border: 1px solid var(--border2); border-radius: 8px; background: var(--glass2); color: var(--text); cursor: pointer; font-size: 0.8em; font-weight: 500; transition: all 0.2s; font-family: 'Inter', sans-serif; }
+        .top-btn:hover { background: var(--glass); border-color: var(--blue); color: var(--blue); }
+        .top-btn.green { border-color: rgba(0,245,147,0.3); color: var(--green); }
+        .top-btn.green:hover { background: var(--green-dim); }
+        .top-btn.red { border-color: rgba(255,77,106,0.3); color: var(--red); }
+        .top-btn.red:hover { background: var(--red-dim); }
+
+        /* Layout */
+        .layout { display: grid; grid-template-columns: 300px 1fr; height: calc(100vh - 56px); position: relative; z-index: 1; }
+        .sidebar { padding: 16px; overflow-y: auto; background: rgba(15,15,26,0.5); border-right: 1px solid var(--border); }
+        .sidebar::-webkit-scrollbar { width: 4px; }
+        .sidebar::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 4px; }
+        .main-content { display: flex; flex-direction: column; overflow: hidden; }
+        /* Glass cards */
+        .card { background: var(--glass); backdrop-filter: blur(10px); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 12px; transition: border-color 0.3s; }
+        .card:hover { border-color: var(--border2); }
+        .card-title { font-size: 0.7em; text-transform: uppercase; letter-spacing: 1.5px; color: var(--text3); font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; gap: 6px; }
+        .card-title .icon { font-size: 1.1em; }
+        .metric-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--border); }
+        .metric-row:last-child { border: none; }
+        .metric-label { font-size: 0.82em; color: var(--text3); }
+        .metric-val { font-size: 0.95em; font-weight: 600; font-family: 'JetBrains Mono', monospace; }
+        .metric-val.green { color: var(--green); }
+        .metric-val.blue { color: var(--blue); }
+        .metric-val.yellow { color: var(--yellow); }
+        .metric-val.red { color: var(--red); }
+        .metric-val.purple { color: var(--purple); }
+
+        /* Big value card */
+        .big-val { font-size: 1.8em; font-weight: 700; font-family: 'JetBrains Mono', monospace; }
+
+        /* Gas progress bar */
+        .progress-bg { background: var(--bg3); border-radius: 6px; height: 8px; margin-top: 8px; overflow: hidden; }
+        .progress-fill { height: 100%; border-radius: 6px; transition: width 0.8s ease; }
+        .progress-fill.gradient { background: linear-gradient(90deg, var(--red), var(--yellow) 50%, var(--green)); }
+        /* Scanner tokens */
+        .token-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin: 4px 0; border-radius: 10px; background: var(--glass); border: 1px solid transparent; transition: all 0.2s; }
+        .token-item:hover { border-color: var(--border2); }
+        .token-item.active { border-color: var(--blue); background: var(--blue-dim); }
+        .token-sym { font-weight: 600; font-size: 0.85em; width: 50px; }
+        .token-pr { font-size: 0.75em; color: var(--text2); font-family: 'JetBrains Mono', monospace; width: 65px; }
+        .token-bar-bg { flex: 1; height: 16px; background: var(--bg3); border-radius: 4px; position: relative; overflow: hidden; }
+        .token-bar-center { position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: var(--border2); }
+        .token-pct { font-size: 0.72em; width: 45px; text-align: right; font-family: 'JetBrains Mono', monospace; font-weight: 500; }
+        .token-pct.neg { color: var(--green); }
+        .token-pct.pos { color: var(--red); }
+        .tbtn { padding: 3px 7px; border: none; border-radius: 5px; font-size: 0.65em; cursor: pointer; font-weight: 600; font-family: 'Inter', sans-serif; transition: all 0.2s; }
+        .tbtn.buy { background: var(--green-dim); color: var(--green); }
+        .tbtn.buy:hover { background: var(--green); color: #000; }
+        .tbtn.sell { background: var(--red-dim); color: var(--red); }
+        .tbtn.sell:hover { background: var(--red); color: #fff; }
+
+        /* Log area */
+        .log-wrapper { flex: 1; overflow-y: auto; padding: 12px 16px; background: rgba(0,0,0,0.15); }
+        .log-wrapper::-webkit-scrollbar { width: 4px; }
+        .log-wrapper::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 4px; }
+        .log-entry { padding: 5px 10px; margin: 2px 0; border-radius: 6px; font-size: 0.8em; font-family: 'JetBrains Mono', monospace; border-left: 3px solid var(--border); animation: slideIn 0.3s ease; }
+        .log-entry.buy { border-left-color: var(--green); background: var(--green-dim); }
+        .log-entry.sell { border-left-color: var(--yellow); background: var(--yellow-dim); }
+        .log-entry.err { border-left-color: var(--red); background: var(--red-dim); }
+        .log-time { color: var(--text3); margin-right: 8px; }
+        /* Mobile */
+        @media (max-width: 768px) {
+            body { overflow: auto; }
+            .layout { grid-template-columns: 1fr; height: auto; }
+            .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+            .top-bar { flex-wrap: wrap; padding: 10px 12px; gap: 8px; }
+            .badges { width: 100%; justify-content: center; }
+            .top-actions { width: 100%; justify-content: center; }
+            .log-wrapper { min-height: 350px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="top-bar">
+        <div class="logo">
+            <div class="logo-icon">⚡</div>
+            <div><span class="logo-text">TradingBot</span><br><span class="logo-ver">Swing Trader v6</span></div>
+        </div>
+        <div class="badges">
+            <span class="pill ok" id="conn"><span class="dot"></span> Connected</span>
+            <span class="pill info">Base Chain</span>
+            <span class="pill ok" id="usdc-pill">$--</span>
+            <span class="pill warn" id="gas-pill">Gas: --</span>
+        </div>
+        <div class="top-actions">
+            <button class="top-btn green" id="start-btn" onclick="startTrading()">▶ Start</button>
+            <button class="top-btn red" id="stop-btn" onclick="stopTrading()" disabled>⏹ Stop</button>
+            <button class="top-btn" onclick="window.open('/chart','C','width=1200,height=800')">📈 Charts</button>
+            <button class="top-btn green" onclick="window.open('/profits','P','width=500,height=700')">💰 P</button>
+            <button class="top-btn red" onclick="window.open('/losses','L','width=500,height=700')">📉 L</button>
+        </div>
+    </div>
+    <div class="layout">
+        <div class="sidebar">
+            <!-- Portfolio Value -->
+            <div class="card" style="background: linear-gradient(135deg, rgba(0,245,147,0.08), rgba(77,166,255,0.08)); border-color: rgba(0,245,147,0.15);">
+                <div class="card-title"><span class="icon">💎</span> Portfolio Value</div>
+                <div class="big-val green" id="portfolio-val">$0.00</div>
+                <div style="display:flex;gap:8px;margin-top:8px;">
+                    <span class="pill ok" id="pnl-pill" style="font-size:0.7em;">P&L: $0.00</span>
+                </div>
+            </div>
+            <!-- Wallet -->
+            <div class="card">
+                <div class="card-title"><span class="icon">💰</span> Wallet</div>
+                <div class="metric-row"><span class="metric-label">USDC</span><span class="metric-val blue" id="usdc-val">$0.00</span></div>
+                <div class="metric-row"><span class="metric-label">WETH</span><span class="metric-val green" id="weth-val">0.000</span></div>
+                <div class="metric-row"><span class="metric-label">AERO</span><span class="metric-val" id="aero-val">0.000</span></div>
+                <div class="metric-row"><span class="metric-label">ETH (gas)</span><span class="metric-val yellow" id="eth-val">0.000</span></div>
+                <div class="metric-row"><span class="metric-label">Address</span><span class="metric-val" id="addr-val" style="font-size:0.7em;color:var(--text3);">--</span></div>
+            </div>
+            <!-- Gas -->
+            <div class="card">
+                <div class="card-title"><span class="icon">⛽</span> Gas</div>
+                <div class="metric-row"><span class="metric-label">ETH</span><span class="metric-val yellow" id="gas-eth-val">0.0000</span></div>
+                <div class="metric-row"><span class="metric-label">Trades Left</span><span class="metric-val green" id="gas-trades-val">~0</span></div>
+                <div class="progress-bg"><div class="progress-fill gradient" id="gas-bar" style="width:100%"></div></div>
+            </div>
+            <!-- Performance -->
+            <div class="card">
+                <div class="card-title"><span class="icon">📊</span> Performance</div>
+                <div class="metric-row"><span class="metric-label">Status</span><span class="metric-val blue" id="status-val">idle</span></div>
+                <div class="metric-row"><span class="metric-label">Cycle</span><span class="metric-val" id="cycle-val">0</span></div>
+                <div class="metric-row"><span class="metric-label">Trades</span><span class="metric-val blue" id="trades-val">0</span></div>
+                <div class="metric-row"><span class="metric-label">Wins</span><span class="metric-val green" id="wins-val">0</span></div>
+                <div class="metric-row"><span class="metric-label">Losses</span><span class="metric-val red" id="losses-val">0</span></div>
+            </div>
+            <!-- Wallet 2 -->
+            <div class="card" id="w2-card" style="display:none">
+                <div class="card-title"><span class="icon">💰</span> Wallet 2</div>
+                <div class="metric-row"><span class="metric-label">USDC</span><span class="metric-val blue" id="w2-usdc">$0.00</span></div>
+                <div class="metric-row"><span class="metric-label">WETH</span><span class="metric-val green" id="w2-weth">0.000</span></div>
+                <div class="metric-row"><span class="metric-label">ETH</span><span class="metric-val yellow" id="w2-eth">0.000</span></div>
+                <div class="metric-row"><span class="metric-label">Trades</span><span class="metric-val" id="w2-trades">0</span></div>
+                <div class="metric-row"><span class="metric-label">Address</span><span class="metric-val" id="w2-addr" style="font-size:0.7em;color:var(--text3);">--</span></div>
+            </div>
+            <!-- Scanner -->
+            <div class="card">
+                <div class="card-title"><span class="icon">🔍</span> Token Scanner</div>
+                <div id="scanner-panel" style="font-size:0.8em;color:var(--text3);">Loading...</div>
+            </div>
+        </div>
+        <!-- Main: Log area -->
+        <div class="main-content">
+            <div style="padding:10px 16px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--border);background:var(--glass);">
+                <span style="font-weight:600;font-size:0.85em;">Activity Log</span>
+                <span style="flex:1"></span>
+                <span id="clock" style="color:var(--text3);font-size:0.8em;font-family:'JetBrains Mono',monospace;"></span>
+            </div>
+            <div class="log-wrapper" id="log-area">
+                <div class="log-entry">Waiting to connect...</div>
+            </div>
+        </div>
+    </div>
+    <script>
+        async function updateW2() {
+            try {
+                const res = await fetch('/api/wallet2'); const w = await res.json();
+                if (!w.active) return;
+                document.getElementById('w2-card').style.display = 'block';
+                const b = w.balances || {};
+                document.getElementById('w2-usdc').textContent = '$' + (b.USDC||0).toFixed(2);
+                document.getElementById('w2-weth').textContent = (b.WETH||0).toFixed(6);
+                document.getElementById('w2-eth').textContent = (b.ETH||0).toFixed(6);
+                document.getElementById('w2-trades').textContent = w.trades || 0;
+                document.getElementById('w2-addr').textContent = (w.address||'').slice(0,8)+'...';
+            } catch(e) {}
+        }
+        async function updateScanner() {
+            try {
+                const res = await fetch('/api/scanner'); const data = await res.json();
+                const panel = document.getElementById('scanner-panel');
+                if (!data.tokens) return;
+                let html = '';
+                data.tokens.forEach(t => {
+                    const pct = (t.pct_from_avg * 100).toFixed(2);
+                    const isNeg = t.pct_from_avg < 0;
+                    const activeClass = t.active ? ' active' : '';
+                    const barW = Math.min(50, Math.abs(t.pct_from_avg * 100) * 50);
+                    const priceStr = t.price > 1 ? '$'+t.price.toFixed(2) : '$'+t.price.toFixed(4);
+                    html += `<div class="token-item${activeClass}">
+                        <span class="token-sym">${t.symbol}</span><span class="token-pr">${priceStr}</span>
+                        <div class="token-bar-bg"><div class="token-bar-center"></div></div>
+                        <span class="token-pct ${isNeg?'neg':'pos'}">${isNeg?'':'+'}${pct}%</span>
+                        <button class="tbtn buy" onclick="manualTrade('BUY','${t.symbol}')">BUY</button>
+                        <button class="tbtn sell" onclick="manualTrade('SELL','${t.symbol}')">SELL</button>
+                    </div>`;
+                });
+                panel.innerHTML = html;
+            } catch(e) {}
+        }
+        async function manualTrade(action, symbol) {
+            if (!confirm(`${action} ${symbol}?`)) return;
+            await fetch('/api/manual_trade', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action, symbol}) });
+        }
+        async function update() {
+            try {
+                const [wRes, aRes, pRes] = await Promise.all([fetch('/api/wallet'), fetch('/api/agent'), fetch('/api/pnl')]);
+                const w = await wRes.json(), a = await aRes.json(), p = await pRes.json();
+                const c = document.getElementById('conn');
+                c.innerHTML = w.connected ? '<span class="dot"></span> Connected' : '<span class="dot"></span> Offline';
+                c.className = 'pill ' + (w.connected ? 'ok' : 'err');
+                const usdc = w.balances?.USDC || 0, eth = w.balances?.ETH || 0, weth = w.balances?.WETH || 0, aero = w.balances?.AERO || 0, gasLeft = w.gas_trades_left || 0;
+                document.getElementById('usdc-pill').textContent = '$' + usdc.toFixed(2);
+                document.getElementById('gas-pill').textContent = 'Gas: ' + gasLeft;
+                document.getElementById('usdc-val').textContent = '$' + usdc.toFixed(2);
+                document.getElementById('weth-val').textContent = weth.toFixed(6);
+                document.getElementById('eth-val').textContent = eth.toFixed(6);
+                document.getElementById('aero-val').textContent = aero.toFixed(4);
+                document.getElementById('addr-val').textContent = (w.address||'').slice(0,8)+'...'+(w.address||'').slice(-4);
+                document.getElementById('gas-eth-val').textContent = eth.toFixed(6);
+                document.getElementById('gas-trades-val').textContent = '~' + gasLeft;
+                document.getElementById('gas-bar').style.width = Math.min(100, (eth / 0.003) * 100) + '%';
+                // Portfolio value from P&L snapshots
+                const last = p.snapshots?.[p.snapshots.length - 1];
+                if (last) {
+                    document.getElementById('portfolio-val').textContent = '$' + last.total_usd.toFixed(2);
+                    const pnlEl = document.getElementById('pnl-pill');
+                    pnlEl.textContent = 'P&L: ' + (last.pnl >= 0 ? '+' : '') + '$' + last.pnl.toFixed(2);
+                    pnlEl.className = 'pill ' + (last.pnl >= 0 ? 'ok' : 'err');
+                }
+                document.getElementById('status-val').textContent = a.trading_active ? 'TRADING' : 'stopped';
+                document.getElementById('cycle-val').textContent = a.cycle || 0;
+                document.getElementById('trades-val').textContent = a.trades;
+                document.getElementById('wins-val').textContent = a.wins || 0;
+                document.getElementById('losses-val').textContent = a.losses || 0;
+                document.getElementById('start-btn').disabled = a.trading_active;
+                document.getElementById('stop-btn').disabled = !a.trading_active;
+            } catch(e) {}
+        }
+        let lastLogCount = 0;
+        async function fetchLogs() {
+            try {
+                const res = await fetch('/api/logs'); const data = await res.json();
+                if (!data.logs || data.logs.length === lastLogCount) return;
+                lastLogCount = data.logs.length;
+                const area = document.getElementById('log-area');
+                area.innerHTML = '';
+                data.logs.forEach(l => {
+                    const div = document.createElement('div');
+                    div.className = 'log-entry';
+                    const t = new Date(l.time * 1000).toLocaleTimeString();
+                    const msg = l.message;
+                    div.innerHTML = `<span class="log-time">${t}</span>${msg}`;
+                    if (msg.includes('BUY') || msg.includes('BOUGHT') || msg.includes('PROFIT')) div.className += ' buy';
+                    else if (msg.includes('SELL') || msg.includes('SOLD')) div.className += ' sell';
+                    else if (msg.includes('FAIL') || msg.includes('error') || msg.includes('DIED')) div.className += ' err';
+                    area.appendChild(div);
+                });
+                area.scrollTop = area.scrollHeight;
+            } catch(e) {}
+        }
+        async function startTrading() { await fetch('/api/trading/start', {method:'POST'}); }
+        async function stopTrading() { await fetch('/api/trading/stop', {method:'POST'}); }
+        setInterval(() => { document.getElementById('clock').textContent = new Date().toLocaleTimeString(); }, 1000);
+        setInterval(() => fetch('/api/ping').catch(()=>{}), 15000);
+        setInterval(update, 5000); setInterval(fetchLogs, 2000); setInterval(updateScanner, 5000); setInterval(updateW2, 10000);
+        update(); fetchLogs(); updateScanner(); updateW2();
+    </script>
+</body></html>

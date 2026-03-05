@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LOSSES</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #1a0a0a; color: #ff4444; }
+        .header { background: #2b0d0d; padding: 15px 20px; border-bottom: 2px solid #ff4444; display: flex; justify-content: space-between; align-items: center; }
+        .header h1 { font-size: 1.4em; }
+        .big-number { font-size: 3em; font-weight: bold; text-align: center; padding: 30px; }
+        .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; padding: 15px; }
+        .stat-box { background: #2b0d0d; border: 1px solid #4a1a1a; border-radius: 8px; padding: 15px; text-align: center; }
+        .stat-label { font-size: 0.8em; color: #aa6666; margin-bottom: 5px; }
+        .stat-val { font-size: 1.5em; font-weight: bold; }
+</style>
+</head>
+<body>
+    <div class="header">
+        <h1>LOSSES</h1>
+        <span id="loss-count">0 losses</span>
+    </div>
+    <div class="big-number" id="total-loss">-$0.00</div>
+    <div class="stats">
+        <div class="stat-box">
+            <div class="stat-label">Gas Spent (est)</div>
+            <div class="stat-val" id="gas-spent">$0</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">Total Trades</div>
+            <div class="stat-val" id="total-trades">0</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">Avg Loss/Trade</div>
+            <div class="stat-val" id="avg-loss">$0</div>
+        </div>
+    </div>
+    <div style="padding: 15px;">
+        <h3 style="margin-bottom: 10px;">Loss Timeline</h3>
+        <div id="loss-chart" style="height: 120px; background: #2b0d0d; border-radius: 8px; border: 1px solid #4a1a1a; position: relative; overflow: hidden;"></div>
+    </div>
+    <div style="padding: 0 15px 15px;">
+        <h3 style="margin-bottom: 10px;">Portfolio Value Over Time</h3>
+        <div id="value-chart" style="height: 100px; background: #2b0d0d; border-radius: 8px; border: 1px solid #4a1a1a; position: relative; overflow: hidden; padding: 5px;"></div>
+    </div>
+    <div style="padding: 0 15px 15px;">
+        <h3 style="margin-bottom: 10px;">Trade History (Losses)</h3>
+        <table style="width: 100%; border-collapse: collapse; font-size: 0.85em;">
+            <thead><tr style="border-bottom: 1px solid #4a1a1a;">
+                <th style="text-align:left; padding:6px;">Time</th>
+                <th>Token</th><th>Amount</th><th>Price</th><th style="text-align:right;">USDC Lost</th>
+            </tr></thead>
+            <tbody id="loss-rows"></tbody>
+        </table>
+    </div>
+    <script>
+        async function update() {
+            const res = await fetch('/api/pnl');
+            const d = await res.json();
+            document.getElementById('total-loss').textContent = '-$' + Math.abs(d.total_loss).toFixed(2);
+            document.getElementById('loss-count').textContent = d.losses + ' losses';
+            document.getElementById('total-trades').textContent = d.total_buys + d.wins + d.losses;
+            document.getElementById('avg-loss').textContent = d.losses > 0 ? '-$' + Math.abs(d.total_loss / d.losses).toFixed(2) : '$0';
+            // Estimate gas: ~$0.02 per trade
+            const estGas = (d.total_buys + d.wins + d.losses) * 0.02;
+            document.getElementById('gas-spent').textContent = '~$' + estGas.toFixed(2);
+            // Loss bars
+            const chart = document.getElementById('loss-chart');
+            const sells = d.trades.filter(t => t.type === 'SELL' && t.usdc <= 0);
+            const maxLoss = Math.max(...sells.map(t => Math.abs(t.usdc)), 1);
+            chart.innerHTML = sells.map(t => {
+                const h = Math.max(5, (Math.abs(t.usdc) / maxLoss) * 100);
+                const w = Math.max(8, 100 / Math.max(sells.length, 1));
+                return '<div style="display:inline-block;vertical-align:bottom;width:'+w+'%;height:'+h+'%;background:#ff4444;margin:0 1px;border-radius:3px 3px 0 0;" title="-$'+Math.abs(t.usdc)+'"></div>';
+            }).join('') || '<div style="padding:40px;text-align:center;color:#aa6666;">No losses yet!</div>';
+            // Portfolio value chart (sparkline)
+            const vc = document.getElementById('value-chart');
+            if (d.snapshots.length > 1) {
+                const vals = d.snapshots.map(s => s.total_usd);
+                const min = Math.min(...vals) * 0.95;
+                const max = Math.max(...vals) * 1.05;
+                const range = max - min || 1;
+                const points = vals.map((v, i) => {
+                    const x = (i / (vals.length - 1)) * 100;
+                    const y = 100 - ((v - min) / range) * 100;
+                    return x + ',' + y;
+                }).join(' ');
+                vc.innerHTML = '<svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="'+points+'" fill="none" stroke="#ff6666" stroke-width="1.5"/></svg><div style="position:absolute;bottom:5px;right:10px;font-size:0.8em;">$'+vals[vals.length-1].toFixed(2)+'</div>';
+            }
+            // Loss table
+            const rows = sells.reverse().map(t => {
+                const tm = new Date(t.time * 1000).toLocaleTimeString();
+                return '<tr><td style="padding:4px;">'+tm+'</td><td style="text-align:center;">'+t.token+'</td><td style="text-align:center;">'+t.amount+'</td><td style="text-align:center;">$'+t.price+'</td><td style="text-align:right;color:#ff4444;font-weight:bold;">-$'+Math.abs(t.usdc).toFixed(2)+'</td></tr>';
+            }).join('');
+            document.getElementById('loss-rows').innerHTML = rows || '<tr><td colspan="5" style="text-align:center;padding:20px;color:#aa6666;">No losing trades yet</td></tr>';
+        }
+        update(); setInterval(update, 5000);
+    </script>
+</body></html>

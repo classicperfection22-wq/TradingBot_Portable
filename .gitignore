@@ -1,0 +1,35 @@
+# ── Secrets & Keys (NEVER commit these) ──
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+*private*
+*secret*
+wallet.json
+keystore/
+
+# ── Python ──
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+env/
+*.log
+
+# ── OS ──
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── IDE ──
+.vscode/
+.idea/
+*.swp

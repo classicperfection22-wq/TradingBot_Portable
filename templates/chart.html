@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Trading Chart - Pop Out</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: #0a0e1a;
+            color: #fff;
+            padding: 15px;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 10px;
+            margin-bottom: 15px;
+        }
+        h1 { font-size: 1.3em; color: #00d4ff; }
+        .stat {
+            display: inline-block;
+            padding: 8px 16px;
+            border-radius: 8px;
+            margin: 0 5px;
+            font-weight: bold;
+        }
+        .stat.green { background: rgba(0,255,136,0.15); color: #00ff88; }
+        .stat.red { background: rgba(255,68,68,0.15); color: #ff4444; }
+        .stat.blue { background: rgba(0,212,255,0.15); color: #00d4ff; }
+        .stat.yellow { background: rgba(255,170,0,0.15); color: #ffaa00; }
+        .charts {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            height: calc(100vh - 120px);
+        }
+        .chart-card {
+            background: rgba(255,255,255,0.03);
+            border-radius: 10px;
+            padding: 15px;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        .chart-card h3 { color: #aaa; margin-bottom: 10px; font-size: 0.9em; }
+        canvas { width: 100% !important; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>📈 Live Trading Charts</h1>
+        <div>
+            <span id="pnl" class="stat green">P&L: $0.00</span>
+            <span id="bal" class="stat blue">USDC: $30.00</span>
+            <span id="gas" class="stat yellow">Gas: 2500 trades</span>
+            <span id="trades" class="stat green">Trades: 0</span>
+        </div>
+    </div>
+    <div class="charts">
+        <div class="chart-card">
+            <h3>💰 Portfolio Value Over Time</h3>
+            <canvas id="portfolioChart"></canvas>
+        </div>
+        <div class="chart-card">
+            <h3>📊 Trade P&L History</h3>
+            <canvas id="pnlChart"></canvas>
+        </div>
+        <div class="chart-card">
+            <h3>⛽ ETH Gas Remaining</h3>
+            <canvas id="gasChart"></canvas>
+        </div>
+        <div class="chart-card">
+            <h3>⏱ Uptime</h3>
+            <canvas id="gmacChart"></canvas>
+        </div>
+    </div>
+    <script>
+        const chartOpts = {
+            responsive: true,
+            animation: { duration: 300 },
+            scales: {
+                x: { ticks: { color: '#666' }, grid: { color: 'rgba(255,255,255,0.03)' }},
+                y: { ticks: { color: '#666' }, grid: { color: 'rgba(255,255,255,0.05)' }}
+            },
+            plugins: { legend: { labels: { color: '#aaa' }}}
+        };
+
+        const portfolioData = { labels: [], datasets: [{
+            label: 'Portfolio ($)', data: [], borderColor: '#00d4ff',
+            backgroundColor: 'rgba(0,212,255,0.1)', fill: true, tension: 0.3
+        }]};
+        const pnlData = { labels: [], datasets: [{
+            label: 'P&L ($)', data: [], borderColor: '#00ff88',
+            backgroundColor: ctx => ctx.raw >= 0 ? 'rgba(0,255,136,0.4)' : 'rgba(255,68,68,0.4)',
+            tension: 0.3
+        }]};
+        const gasData = { labels: [], datasets: [{
+            label: 'ETH Remaining', data: [], borderColor: '#ffaa00',
+            backgroundColor: 'rgba(255,170,0,0.1)', fill: true, tension: 0.3
+        }]};
+        const gmacData = { labels: [], datasets: [{
+            label: 'Uptime (cycles)', data: [], borderColor: '#ff44ff',
+            backgroundColor: 'rgba(255,68,255,0.1)', fill: true, tension: 0.3
+        }]};
+
+        const portfolioChart = new Chart(document.getElementById('portfolioChart'), { type: 'line', data: portfolioData, options: chartOpts });
+        const pnlChart = new Chart(document.getElementById('pnlChart'), { type: 'bar', data: pnlData, options: chartOpts });
+        const gasChart = new Chart(document.getElementById('gasChart'), { type: 'line', data: gasData, options: chartOpts });
+        const gmacChart = new Chart(document.getElementById('gmacChart'), { type: 'line', data: gmacData, options: chartOpts });
+
+        async function updateCharts() {
+            try {
+                // Only fetch /api/agent (lightweight, cached server-side)
+                // Skip /api/wallet — use data from agent instead
+                const agentRes = await fetch('/api/agent');
+                const agent = await agentRes.json();
+                const now = new Date().toLocaleTimeString();
+                const pnl = agent.total_pnl || 0;
+                const usdc = agent.paper_balance?.USDT || 0;
+                const eth = agent.paper_balance?.ETH || 0;
+                const ethUsd = eth * 2700;
+                const total = usdc + ethUsd;
+
+                // Update stats bar
+                const pnlEl = document.getElementById('pnl');
+                pnlEl.textContent = `P&L: $${pnl.toFixed(2)}`;
+                pnlEl.className = 'stat ' + (pnl >= 0 ? 'green' : 'red');
+                document.getElementById('bal').textContent = `USDC: $${usdc.toFixed(2)}`;
+                document.getElementById('gas').textContent = `ETH: ${eth.toFixed(6)}`;
+                document.getElementById('trades').textContent = `Trades: ${agent.trades}`;
+
+                // Push data (keep last 60 points)
+                const maxPts = 60;
+                function push(chart, label, value) {
+                    chart.data.labels.push(label);
+                    chart.data.datasets[0].data.push(value);
+                    if (chart.data.labels.length > maxPts) {
+                        chart.data.labels.shift();
+                        chart.data.datasets[0].data.shift();
+                    }
+                    chart.update('none');
+                }
+                push(portfolioChart, now, total);
+                push(pnlChart, now, pnl);
+                push(gasChart, now, eth);
+                push(gmacChart, now, agent.uptime);
+            } catch(e) { console.error(e); }
+        }
+
+        setInterval(updateCharts, 10000);
+        updateCharts();
+    </script>
+</body>
+</html>
